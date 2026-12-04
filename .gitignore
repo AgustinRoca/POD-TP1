@@ -51,3 +51,6 @@ buildNumber.properties
 .idea/*
 *.iml
 out/*
+
+.DS_Store
+.vscode/
