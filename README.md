@@ -6,7 +6,7 @@ cerrarlos, registrar fiscales que reciben un aviso por cada voto en su mesa, emi
 resultados. Mientras los comicios están abiertos las consultas devuelven un conteo parcial FPTP; al cerrarlos, el
 resultado final es FPTP por mesa, SPAV por provincia y STAR a nivel nacional.
 
-El enunciado y las decisiones de diseño están en [`informe.pdf`](informe.pdf).
+El informe del trabajo está en [`informe.pdf`](informe.pdf).
 
 Estado: trabajo práctico terminado, no se mantiene.
 
