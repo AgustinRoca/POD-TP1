@@ -38,7 +38,7 @@ public class VoteClient {
                 (VoteService) Naming.lookup("//" + properties.getProperty(SERVER_ADDRESS_PARAMETER) + "/vote");
         AtomicInteger emittedVotes = new AtomicInteger(0);
         ExecutorService executorService = Executors.newFixedThreadPool(NUMBER_OF_THREADS);
-        CountDownLatch countDownLatch = new CountDownLatch(NUMBER_OF_THREADS);
+        CountDownLatch countDownLatch = new CountDownLatch(votes.size());
         for (Vote vote : votes) {
             executorService.execute(() -> {
                 int voteAttempts = 2;
@@ -76,6 +76,7 @@ public class VoteClient {
                 e.printStackTrace();
             }
         }
+        executorService.shutdown();
 
         System.out.println(emittedVotes + " votes registered");
     }

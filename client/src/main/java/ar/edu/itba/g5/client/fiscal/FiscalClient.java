@@ -44,10 +44,13 @@ public class FiscalClient {
         } catch (RemoteException e) {
             System.err.println("Unknown remote error");
             e.printStackTrace();
+            System.exit(1);
         } catch (ElectionStartedException e) {
             System.err.println(e.getMessage());
+            System.exit(1);
         } catch (ElectionFinishedException e) {
             System.err.println(e.getMessage());
+            System.exit(1);
         }
         System.out.println("Fiscal of " + party + " registered on polling place " + pollingStation);
     }
