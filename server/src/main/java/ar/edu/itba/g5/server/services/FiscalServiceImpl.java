@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import service.FiscalService;
 import service.FiscalVoteCallback;
 import utils.Event;
+import utils.EventListener;
 
 import java.rmi.RemoteException;
 import java.rmi.server.UnicastRemoteObject;
@@ -40,16 +41,31 @@ public class FiscalServiceImpl extends UnicastRemoteObject implements FiscalServ
         if (this.electionStatusAware.getElectionStatus() == ElectionStatus.FINISHED)
             throw new ElectionFinishedException();
 
-        ElectionEventBus.eventBus.register(ElectionEvents.getEventName(party, pollingStation),
-                event -> this.fireEvent(event, callback));
+        String eventName = ElectionEvents.getEventName(party, pollingStation);
+        ElectionEventBus.eventBus.register(eventName, new FiscalNotifier(eventName, callback));
     }
 
-    private void fireEvent(Event event, FiscalVoteCallback callback) {
-        this.executorService.execute(() -> {
-            try {
-                callback.voteMade();
-            } catch (RemoteException ignored) {
-            }
-        });
+    // Avisa al fiscal de cada voto. Si su cliente deja de responder (se cerro o se cayo la red) se lo saca
+    // del bus: si no, cada voto siguiente a su partido en su mesa volveria a ocupar un thread intentando avisarle
+    private class FiscalNotifier implements EventListener {
+        private final String eventName;
+        private final FiscalVoteCallback callback;
+
+        private FiscalNotifier(String eventName, FiscalVoteCallback callback) {
+            this.eventName = eventName;
+            this.callback = callback;
+        }
+
+        @Override
+        public void handle(Event event) {
+            executorService.execute(() -> {
+                try {
+                    this.callback.voteMade();
+                } catch (RemoteException e) {
+                    logger.info("A fiscal stopped responding and will not be notified again: {}", e.getMessage());
+                    ElectionEventBus.eventBus.deregister(this.eventName, this);
+                }
+            });
+        }
     }
 }

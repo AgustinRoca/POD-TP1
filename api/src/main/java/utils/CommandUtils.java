@@ -1,6 +1,7 @@
 package utils;
 
 import org.apache.commons.cli.DefaultParser;
+import org.apache.commons.cli.MissingOptionException;
 import org.apache.commons.cli.Option;
 import org.apache.commons.cli.Options;
 import org.apache.commons.cli.ParseException;
@@ -25,6 +26,14 @@ public abstract class CommandUtils {
             options.addOption(option);
         }
 
-        return new DefaultParser().parse(options, args, true).getOptionProperties(JAVA_OPT);
+        Properties properties = new DefaultParser().parse(options, args, true).getOptionProperties(JAVA_OPT);
+
+        // Todas las opciones son -D, asi que commons-cli solo verifica que haya algun -D:
+        // las requeridas se verifican aca por nombre
+        for (Option option : optionArray) {
+            if (option.isRequired() && properties.getProperty(option.getArgName()) == null)
+                throw new MissingOptionException("Missing required option: -D" + option.getArgName() + "=...");
+        }
+        return properties;
     }
 }

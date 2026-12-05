@@ -50,7 +50,7 @@ public class AdminClient {
                 try {
                     adminService.close();
                 } catch (ElectionNotStartedException e) {
-                    System.err.println(e.getMessage() + "You can not close it before opening it.");
+                    System.err.println(e.getMessage() + " You can not close it before opening it.");
                     System.exit(1);
                 } catch (RemoteException e) {
                     System.err.println("An unknown remote error occurred");

@@ -22,7 +22,8 @@ public class SPAVRoundResult implements Iterable<SPAVResult>, Serializable {
         resultList.sort(SPAVResult::compareTo);
 
         this.winners = new LinkedList<>(previousWinners);
-        this.winners.add(resultList.get(0).getParty());
+        // Sin partidos aprobados que no hayan ganado antes, la ronda no suma ganador
+        if (!resultList.isEmpty()) this.winners.add(resultList.get(0).getParty());
     }
 
     public List<SPAVResult> getResultList() {

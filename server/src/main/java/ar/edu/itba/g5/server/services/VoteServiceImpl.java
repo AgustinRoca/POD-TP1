@@ -24,8 +24,8 @@ import java.rmi.server.UnicastRemoteObject;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Phaser;
 
 public class VoteServiceImpl extends UnicastRemoteObject implements VoteService, QueryService {
     private final ElectionStatusAware electionStatusAware;
@@ -36,8 +36,7 @@ public class VoteServiceImpl extends UnicastRemoteObject implements VoteService,
     private Map<Province, SPAVVoting> provinceSPAVVoting = new HashMap<>();
     private Map<Province, FPTPVoting> provinceFPTPVoting = new HashMap<>();
 
-    private final Map<PollingStation, FPTPVoting> pollingStationFPTPVoting = new HashMap<>();
-    private final Lock pollingStationLock = new ReentrantLock();
+    private final Map<PollingStation, FPTPVoting> pollingStationFPTPVoting = new ConcurrentHashMap<>();
 
     private final VoteCachedResults cachedResults;
 
@@ -58,26 +57,25 @@ public class VoteServiceImpl extends UnicastRemoteObject implements VoteService,
 
     @Override
     public void vote(Vote vote) throws ElectionNotStartedException, ElectionFinishedException, RemoteException {
+        validate(vote);
         if (!this.hasElectionStarted()) throw new ElectionNotStartedException();
-        if (this.electionStatusAware.closing()) throw new ElectionFinishedException();
 
         // El register permite saber que un thread llego, es como incrementar un contador
-        // Permite que si justo se llama a cerrar comicios, se quede esperando hasta realmente cerrarlos
-        this.electionStatusAware.getElectionPhaser().register();
+        // Permite que si justo se llama a cerrar comicios, se quede esperando hasta realmente cerrarlos.
+        // Se registra antes de mirar closing(): si el cierre ya empezo el voto se rechaza, y si no,
+        // el cierre espera a que este voto termine. Asi ningun voto aceptado queda afuera del conteo
+        Phaser phaser = this.electionStatusAware.getElectionPhaser();
+        phaser.register();
+        try {
+            if (this.electionStatusAware.closing()) throw new ElectionFinishedException();
 
-        if (this.electionStatusAware.getElectionStatus() == ElectionStatus.FINISHED) {
-
+            this.registerVote(vote);
+        } finally {
             // Marco que arriva y deregistro el thread actual para desbloquear ejecucion
-            // en AdminService. Es como decrementar el contador
-            this.electionStatusAware.getElectionPhaser().arriveAndDeregister();
-            return;
+            // en AdminService. Es como decrementar el contador. Va en el finally para que un
+            // error al registrar el voto no deje al cierre esperando para siempre
+            phaser.arriveAndDeregister();
         }
-
-        this.registerVote(vote);
-
-        // Marco que arriva y deregistro el thread actual para desbloquear ejecucion
-        // en AdminService. Es como decrementar el contador
-        this.electionStatusAware.getElectionPhaser().arriveAndDeregister();
     }
 
     @Override
@@ -118,16 +116,24 @@ public class VoteServiceImpl extends UnicastRemoteObject implements VoteService,
         this.provinceSPAVVoting.get(vote.getProvince()).registerVote(vote.getSPAVVotes());
         this.provinceFPTPVoting.get(vote.getProvince()).registerVote(vote.getFPTPVote());
 
-        // Bloqueo porque puedo llegar a reemplazar un valor en el mapa
-        this.pollingStationLock.lock();
-        if (!this.pollingStationFPTPVoting.containsKey(vote.getPollingStation())) {
-            this.pollingStationFPTPVoting.put(vote.getPollingStation(), new FPTPVoting());
-        }
-        this.pollingStationLock.unlock();
-
-        this.pollingStationFPTPVoting.get(vote.getPollingStation()).registerVote(vote.getFPTPVote());
+        // computeIfAbsent es atomico: dos votos de una mesa nueva no crean dos conteos
+        this.pollingStationFPTPVoting.computeIfAbsent(vote.getPollingStation(), pollingStation -> new FPTPVoting())
+                .registerVote(vote.getFPTPVote());
 
         ElectionEventBus.eventBus.fire(ElectionEvents.getEvent(vote.getFPTPVote(), vote.getPollingStation()));
+    }
+
+    // Los votos llegan de cualquier cliente RMI: uno incompleto se rechaza antes de contar nada
+    private static void validate(Vote vote) {
+        if (vote == null || vote.getPollingStation() == null || vote.getProvince() == null
+                || vote.getSTARVotes() == null || vote.getFPTPVote() == null)
+            throw new IllegalArgumentException("Invalid vote: it needs a polling station, a province, the scores " +
+                    "and the FPTP party");
+
+        for (Map.Entry<Party, Integer> score : vote.getSTARVotes().entrySet()) {
+            if (score.getKey() == null || score.getValue() == null || score.getValue() < 0)
+                throw new IllegalArgumentException("Invalid vote: every score needs a party and a value of 0 or more");
+        }
     }
 
     private boolean isElectionOpen() {

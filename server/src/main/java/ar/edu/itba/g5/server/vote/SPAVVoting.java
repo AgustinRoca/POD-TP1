@@ -14,8 +14,15 @@ public class SPAVVoting {
 
     // No hace falta sincronizar porque no puede llamarse mientras se registran votos
     public SPAVRoundResult nextRound(final List<Party> previousWinners) {
-        Map<Party, Double> roundScores = new HashMap<>();
+        // Cada voto suma 1/n, con n = 1 + ganadores previos que aprueba. Se suma en enteros, contando
+        // en unidades de 1/denominator (multiplo de todos los n posibles), para que el resultado no
+        // dependa del orden en que llegaron los votos y los empates sean exactos
+        long denominator = 1;
+        for (int n = 2; n <= previousWinners.size() + 1; n++) {
+            denominator = lcm(denominator, n);
+        }
 
+        Map<Party, Long> roundScores = new HashMap<>();
         for (Map<Party, Boolean> vote : this.votes) {
             int n = 1;
             for (Party party : previousWinners) {
@@ -24,13 +31,29 @@ public class SPAVVoting {
                 }
             }
 
-            for (Party party : vote.keySet()) {
-                if (!previousWinners.contains(party)) {
-                    roundScores.put(party, roundScores.getOrDefault(party, 0.0) + 1.0 / n);
+            for (Map.Entry<Party, Boolean> approval : vote.entrySet()) {
+                Party party = approval.getKey();
+                // Solo cuentan los partidos aprobados (puntaje mayor a 0)
+                if (approval.getValue() && !previousWinners.contains(party)) {
+                    roundScores.put(party, roundScores.getOrDefault(party, 0L) + denominator / n);
                 }
             }
         }
 
-        return new SPAVRoundResult(roundScores, previousWinners);
+        Map<Party, Double> results = new HashMap<>();
+        for (Map.Entry<Party, Long> score : roundScores.entrySet()) {
+            results.put(score.getKey(), (double) score.getValue() / denominator);
+        }
+        return new SPAVRoundResult(results, previousWinners);
+    }
+
+    private static long lcm(long a, long b) {
+        long x = a, y = b;
+        while (y != 0) {
+            long t = x % y;
+            x = y;
+            y = t;
+        }
+        return a / x * b;
     }
 }

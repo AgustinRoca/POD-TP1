@@ -57,7 +57,16 @@ public class QueryClient {
                 System.err.println(e.getMessage());
                 Thread.sleep(2000);
                 queryAttempts--;
+            } catch (IOException e) {
+                // RemoteException tambien es IOException, asi que este catch va despues
+                System.err.println("Error while trying to write the results into " +
+                        properties.getProperty(OUT_FILE_PARAMETER) + ": " + e.getMessage());
+                System.exit(1);
             }
+        }
+        if (!finished) {
+            System.err.println("Could not get the results from the server");
+            System.exit(1);
         }
     }
 
@@ -95,7 +104,7 @@ public class QueryClient {
         return properties;
     }
 
-    private static void getRequestedResult(QueryService queryService, Properties properties) throws RemoteException,
+    private static void getRequestedResult(QueryService queryService, Properties properties) throws IOException,
             ElectionNotStartedException {
         String filepath = properties.getProperty(OUT_FILE_PARAMETER);
         String parameter;

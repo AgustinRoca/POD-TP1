@@ -11,9 +11,11 @@ public class STARSecondRound implements Iterable<STARSecondRoundResult>, Seriali
 
     private final List<STARSecondRoundResult> results = new LinkedList<>();
 
-    public STARSecondRound(STARSecondRoundResult resultA, STARSecondRoundResult resultB) {
-        this.results.add(resultA);
-        this.results.add(resultB);
+    /**
+     * @param results los dos finalistas, o menos si no se puntuaron dos partidos
+     */
+    public STARSecondRound(List<STARSecondRoundResult> results) {
+        this.results.addAll(results);
         this.results.sort(STARSecondRoundResult::compareTo);
     }
 
@@ -21,8 +23,11 @@ public class STARSecondRound implements Iterable<STARSecondRoundResult>, Seriali
         return new LinkedList<>(this.results);
     }
 
+    /**
+     * @return el ganador, o null si no hubo votos
+     */
     public Party getWinner() {
-        return this.results.get(0).getParty();
+        return this.results.isEmpty() ? null : this.results.get(0).getParty();
     }
 
     @Override

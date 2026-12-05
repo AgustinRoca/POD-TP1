@@ -32,7 +32,14 @@ public class VoteClient {
     public static void main(String[] args) throws IOException, NotBoundException, ParseException {
         Properties properties = parseCommandLine(args);
         String filepath = properties.getProperty(VOTES_PATH_PARAMETER);
-        Collection<Vote> votes = VoteParser.parse(filepath);
+        Collection<Vote> votes;
+        try {
+            votes = VoteParser.parse(filepath);
+        } catch (IOException e) {
+            System.err.println("Error while trying to read the votes file " + filepath + ": " + e.getMessage());
+            System.exit(1);
+            return;
+        }
 
         VoteService voteService =
                 (VoteService) Naming.lookup("//" + properties.getProperty(SERVER_ADDRESS_PARAMETER) + "/vote");
@@ -41,31 +48,39 @@ public class VoteClient {
         CountDownLatch countDownLatch = new CountDownLatch(votes.size());
         for (Vote vote : votes) {
             executorService.execute(() -> {
-                int voteAttempts = 2;
-                boolean voted = false;
-                while (voteAttempts > 0 && !voted) {
-                    try {
-                        voteService.vote(vote);
-                        emittedVotes.getAndAdd(1);
-                        voted = true;
-                    } catch (ElectionNotStartedException e) {
-                        System.err.println(e.getMessage());
-                        voteAttempts -= 2;
-                    } catch (ElectionFinishedException e) {
-                        System.err.println(e.getMessage());
-                        voteAttempts -= 2;
-                    } catch (RemoteException e) {
+                try {
+                    int voteAttempts = 2;
+                    boolean voted = false;
+                    while (voteAttempts > 0 && !voted) {
                         try {
-                            System.err.println("Unknown remote error, will retry in 2s");
+                            voteService.vote(vote);
+                            emittedVotes.getAndAdd(1);
+                            voted = true;
+                        } catch (ElectionNotStartedException e) {
                             System.err.println(e.getMessage());
-                            Thread.sleep(2000);
-                        } catch (InterruptedException ex) {
-                            System.err.println(ex.getMessage());
+                            voteAttempts -= 2;
+                        } catch (ElectionFinishedException e) {
+                            System.err.println(e.getMessage());
+                            voteAttempts -= 2;
+                        } catch (RemoteException e) {
+                            try {
+                                System.err.println("Unknown remote error, will retry in 2s");
+                                System.err.println(e.getMessage());
+                                Thread.sleep(2000);
+                            } catch (InterruptedException ex) {
+                                System.err.println(ex.getMessage());
+                            }
+                            voteAttempts--;
+                        } catch (RuntimeException e) {
+                            // Por ejemplo un voto invalido: reintentar no lo arregla
+                            System.err.println("Vote rejected: " + e.getMessage());
+                            voteAttempts = 0;
                         }
-                        voteAttempts--;
                     }
+                } finally {
+                    // En el finally para que ningun error deje esperando al await
+                    countDownLatch.countDown();
                 }
-                countDownLatch.countDown();
             });
         }
 
@@ -79,6 +94,7 @@ public class VoteClient {
         executorService.shutdown();
 
         System.out.println(emittedVotes + " votes registered");
+        if (emittedVotes.get() != votes.size()) System.exit(1);
     }
 
     private static Properties parseCommandLine(String[] args) throws ParseException {

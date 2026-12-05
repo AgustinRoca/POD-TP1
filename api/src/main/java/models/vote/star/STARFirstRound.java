@@ -19,10 +19,15 @@ public class STARFirstRound implements Iterable<STARFirstRoundResult>, Serializa
         return new LinkedList<>(this.results);
     }
 
+    /**
+     * Los dos partidos con mas puntaje, o menos si no se puntuaron dos partidos
+     */
     public List<Party> getTop2() {
         List<Party> top2 = new LinkedList<>();
-        top2.add(results.get(0).getParty());
-        top2.add(results.get(1).getParty());
+        for (STARFirstRoundResult result : this.results) {
+            if (top2.size() == 2) break;
+            top2.add(result.getParty());
+        }
         return top2;
     }
 

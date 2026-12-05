@@ -24,6 +24,9 @@ public class STARResults implements VotingSystemResults {
         return this.secondRound;
     }
 
+    /**
+     * @return el ganador, o null si no hubo votos
+     */
     public Party getWinner() {
         return this.secondRound.getWinner();
     }

@@ -2,14 +2,14 @@ package ar.edu.itba.g5.server.services;
 
 import exceptions.ElectionFinishedException;
 import exceptions.ElectionNotStartedException;
-import junit.framework.Assert;
 import models.ElectionStatus;
 import org.junit.Before;
 import org.junit.Test;
 
 import java.rmi.RemoteException;
+import java.util.concurrent.Phaser;
 
-import static org.junit.Assert.fail;
+import static org.junit.Assert.*;
 
 public class AdminServiceImplTest {
     private AdminServiceImpl adminService;
@@ -17,105 +17,80 @@ public class AdminServiceImplTest {
     private AdminServiceImpl adminServiceClosed;
 
     @Before
-    public void initialize() {
-        try {
-            adminService = new AdminServiceImpl();
-            adminServiceOpened = new AdminServiceImpl();
-            adminServiceOpened.open();
-            adminServiceClosed = new AdminServiceImpl();
-            adminServiceClosed.open();
-            adminServiceClosed.close();
-        } catch (RemoteException e) {
-            System.out.println(e.getMessage());
-        }
+    public void initialize() throws RemoteException {
+        adminService = new AdminServiceImpl();
+        adminServiceOpened = new AdminServiceImpl();
+        adminServiceOpened.open();
+        adminServiceClosed = new AdminServiceImpl();
+        adminServiceClosed.open();
+        adminServiceClosed.close();
     }
 
     @Test
-    public void openElectionSuccessfully() {
-        try {
-            adminService.open();
-            Assert.assertEquals(adminService.getState(), ElectionStatus.OPEN);
+    public void openElectionSuccessfully() throws RemoteException {
+        assertEquals(ElectionStatus.UNINITIALIZED, adminService.getState());
+        adminService.open();
+        assertEquals(ElectionStatus.OPEN, adminService.getState());
 
-            adminServiceOpened.open();
-            Assert.assertEquals(adminService.getState(), ElectionStatus.OPEN);
-        } catch (RemoteException e) {
-            fail();
-        }
+        // Abrir dos veces no es un error
+        adminServiceOpened.open();
+        assertEquals(ElectionStatus.OPEN, adminServiceOpened.getState());
     }
 
     @Test
-    public void openElectionFailAlreadyFinished() {
+    public void openElectionFailAlreadyFinished() throws RemoteException {
         try {
             adminServiceClosed.open();
-        } catch (RemoteException | ElectionFinishedException e) {
-            try {
-                Assert.assertEquals(adminServiceClosed.getState(), ElectionStatus.FINISHED);
-            } catch (RemoteException ex) {
-                fail();
-            }
+            fail("Opening a finished election should fail");
+        } catch (ElectionFinishedException e) {
+            assertEquals(ElectionStatus.FINISHED, adminServiceClosed.getState());
         }
     }
 
     @Test
-    public void closeElectionSuccessfully() {
+    public void closeElectionSuccessfully() throws RemoteException {
+        adminServiceOpened.close();
+        assertEquals(ElectionStatus.FINISHED, adminServiceOpened.getState());
+        assertTrue(adminServiceOpened.closing());
+
+        // Cerrar dos veces no es un error
+        adminServiceClosed.close();
+        assertEquals(ElectionStatus.FINISHED, adminServiceClosed.getState());
+    }
+
+    @Test
+    public void closeElectionFailNotStarted() throws RemoteException {
         try {
-            adminServiceOpened.close();
-            Assert.assertEquals(adminServiceOpened.getState(), ElectionStatus.FINISHED);
-
-            adminServiceClosed.close();
-            Assert.assertEquals(adminServiceClosed.getState(), ElectionStatus.FINISHED);
-        } catch (RemoteException e) {
-            fail();
+            adminService.close();
+            fail("Closing an election that never opened should fail");
+        } catch (ElectionNotStartedException e) {
+            assertEquals(ElectionStatus.UNINITIALIZED, adminService.getState());
+            assertFalse(adminService.closing());
         }
     }
 
-    @Test
-    public void closeElectionFailNotStarted() {
-        try {
-            adminServiceOpened.close();
-        } catch (RemoteException | ElectionNotStartedException e) {
-            try {
-                Assert.assertEquals(adminServiceOpened.getState(), ElectionStatus.UNINITIALIZED);
-            } catch (RemoteException ex) {
-                fail();
-            }
-        }
-    }
+    @Test(timeout = 10000)
+    public void closeWaitsForVotesInProgress() throws Exception {
+        Phaser phaser = adminServiceOpened.getElectionPhaser();
+        phaser.register(); // Un voto que se esta registrando
 
-    @Test
-    public void SuccessfullyVoteRegisteredIfImmediatelyElectionsAreClosed() {
-        Thread first = new Thread(() -> {
+        Thread closer = new Thread(() -> {
             try {
-                this.adminServiceOpened.getElectionPhaser().register();
-                Thread.sleep(2000);
-                Assert.assertEquals(adminServiceOpened.getState(), ElectionStatus.OPEN);
-                this.adminServiceOpened.getElectionPhaser().arriveAndDeregister();
-            } catch (RemoteException e) {
-                fail();
-            } catch (InterruptedException e) {
-                fail();
-            }
-        });
-
-        Thread second = new Thread(() -> {
-            try {
-                Assert.assertFalse(adminServiceOpened.closing());
                 adminServiceOpened.close();
-                Assert.assertTrue(adminServiceOpened.closing());
-                Assert.assertEquals(adminServiceOpened.getState(), ElectionStatus.FINISHED);
             } catch (RemoteException e) {
-                fail();
+                throw new RuntimeException(e);
             }
         });
+        closer.start();
 
-        first.start();
-        second.start();
+        while (!adminServiceOpened.closing()) Thread.sleep(10);
+        Thread.sleep(200);
+        // El cierre espera a que el voto termine
+        assertTrue(closer.isAlive());
+        assertEquals(ElectionStatus.OPEN, adminServiceOpened.getState());
 
-        try {
-            first.join();
-            second.join();
-        } catch (InterruptedException e) {
-            e.printStackTrace();
-        }
+        phaser.arriveAndDeregister();
+        closer.join();
+        assertEquals(ElectionStatus.FINISHED, adminServiceOpened.getState());
     }
 }

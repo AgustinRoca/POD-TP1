@@ -18,28 +18,33 @@ public class FPTPVoting {
 
     public void registerVote(Party party) {
         this.lock.lock();
-
-        this.votes.put(party, this.votes.getOrDefault(party, 0L) + 1);
-        this.totalVotes += 1;
-
-        this.lock.unlock();
+        try {
+            this.votes.put(party, this.votes.getOrDefault(party, 0L) + 1);
+            this.totalVotes += 1;
+        } finally {
+            this.lock.unlock();
+        }
     }
 
     // Tengo que sincronizar porque puede llamarse mientras se registran votos
     public FPTPResults getResults() {
         // Bloqueo porque necesito un snapshot del mapa
         // y del counter
+        Map<Party, Long> votes;
+        long totalVotes;
         this.lock.lock();
-
-        Map<Party, Long> votes = new HashMap<>(this.votes);
-        long totalVotes = this.totalVotes;
-
-        // Puedo iterar tranquilamente porque el snapshot ya lo tengo
-        this.lock.unlock();
+        try {
+            votes = new HashMap<>(this.votes);
+            totalVotes = this.totalVotes;
+        } finally {
+            // Puedo iterar tranquilamente porque el snapshot ya lo tengo
+            this.lock.unlock();
+        }
 
         Collection<FPTPResult> results = new LinkedList<>();
         for (Party party : votes.keySet()) {
-            results.add(new FPTPResult(party, votes.get(party).doubleValue() / totalVotes));
+            // Porcentaje (0 a 100), que es lo que imprime el cliente con "%.2f%%"
+            results.add(new FPTPResult(party, 100.0 * votes.get(party) / totalVotes));
         }
 
         return new FPTPResults(results);

@@ -22,19 +22,30 @@ public abstract class VoteParser {
     private static final int CANDIDATES_INDEX = 2;
     private static final int FPTP_CANDIDATE_INDEX = 3;
 
-    public static Collection<Vote> parse(String filepath) {
+    /**
+     * Lee los votos del CSV (sin encabezado). Las lineas vacias se saltean.
+     *
+     * @throws IOException si no se puede leer el archivo o una linea no es un voto valido
+     */
+    public static Collection<Vote> parse(String filepath) throws IOException {
         Collection<Vote> votes = new LinkedList<>();
         try (CSVReader reader = CSVUtils.getReader(new FileReader(new File(filepath)))) {
+            int lineNumber = 0;
             for (String[] line : reader) {
-                PollingStation table = new PollingStation(Integer.parseInt(line[TABLE_INDEX]));
-                Province province = Province.from(line[PROVINCE_INDEX]);
-                Map<Party, Integer> rankedParties = parseRankedParties(line[CANDIDATES_INDEX]);
-                Party fptpCandidate = Party.from(line[FPTP_CANDIDATE_INDEX]);
+                lineNumber++;
+                if (line.length == 1 && line[0].trim().isEmpty()) continue;
 
-                votes.add(new Vote(table, province, rankedParties, fptpCandidate));
+                try {
+                    PollingStation table = new PollingStation(Integer.parseInt(line[TABLE_INDEX]));
+                    Province province = Province.from(line[PROVINCE_INDEX]);
+                    Map<Party, Integer> rankedParties = parseRankedParties(line[CANDIDATES_INDEX]);
+                    Party fptpCandidate = Party.from(line[FPTP_CANDIDATE_INDEX]);
+
+                    votes.add(new Vote(table, province, rankedParties, fptpCandidate));
+                } catch (RuntimeException e) {
+                    throw new IOException("line " + lineNumber + " is not a valid vote: " + String.join(";", line), e);
+                }
             }
-        } catch (IOException e) {
-            System.err.println("Error while trying to read vote's file from" + filepath);
         }
         return votes;
     }

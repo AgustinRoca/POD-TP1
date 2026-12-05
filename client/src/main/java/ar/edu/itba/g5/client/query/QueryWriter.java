@@ -41,39 +41,34 @@ public abstract class QueryWriter {
     private static final String FLOAT_FORMAT = "%.2f";
     private static final String PERCENTAGE_FORMAT = "%.2f%%";
 
-    public static void writeNationalResults(VoteResult<FPTPResults, STARResults> voteResult, String filepath) {
+    // Los errores de escritura (por ejemplo un directorio que no existe) los informa QueryClient
+    public static void writeNationalResults(VoteResult<FPTPResults, STARResults> voteResult, String filepath)
+            throws IOException {
         try (ICSVWriter writer = CSVUtils.getWriter(CSVUtils.getFileWriter(filepath))) {
             if (voteResult.isOpenElectionsResults())
                 writeFPTPResults(voteResult.getWhileOpenResults(), writer);
             else
                 writeSTARResults(voteResult.getWhenFinishedResults(), writer);
-
-        } catch (IOException e) {
-            System.err.println("Error while trying to write National election results into" + filepath);
         }
     }
 
-    public static void writeProvinceResults(VoteResult<FPTPResults, SPAVResults> voteResult, String filepath) {
+    public static void writeProvinceResults(VoteResult<FPTPResults, SPAVResults> voteResult, String filepath)
+            throws IOException {
         try (ICSVWriter writer = CSVUtils.getWriter(CSVUtils.getFileWriter(filepath))) {
             if (voteResult.isOpenElectionsResults())
                 writeFPTPResults(voteResult.getWhileOpenResults(), writer);
             else
                 writeSPAVResults(voteResult.getWhenFinishedResults(), writer);
-
-        } catch (IOException e) {
-            System.err.println("Error while trying to write Provincial election results into" + filepath);
         }
     }
 
-    public static void writePollingStationResults(VoteResult<FPTPResults, FPTPResults> voteResult, String filepath) {
+    public static void writePollingStationResults(VoteResult<FPTPResults, FPTPResults> voteResult, String filepath)
+            throws IOException {
         try (ICSVWriter writer = CSVUtils.getWriter(CSVUtils.getFileWriter(filepath))) {
             if (voteResult.isOpenElectionsResults())
                 writeFPTPResults(voteResult.getWhileOpenResults(), writer);
             else
                 writeFPTPResults(voteResult.getWhenFinishedResults(), writer);
-
-        } catch (IOException e) {
-            System.err.println("Error while trying to write Polling Station election results into" + filepath);
         }
     }
 
@@ -106,9 +101,11 @@ public abstract class QueryWriter {
             });
         }
 
-        // Second round
-        writer.writeNext(new String[]{WINNER_HEADER});
-        writer.writeNext(new String[]{results.getWinner().name()});
+        // Winner (no hay si no hubo votos)
+        if (results.getWinner() != null) {
+            writer.writeNext(new String[]{WINNER_HEADER});
+            writer.writeNext(new String[]{results.getWinner().name()});
+        }
     }
 
     private static void writeSPAVResults(SPAVResults results, ICSVWriter writer) {
@@ -125,10 +122,12 @@ public abstract class QueryWriter {
                 });
             }
 
-            writer.writeNext(new String[]{WINNERS_HEADER});
-
+            // No hay ganadores si en la provincia nadie aprobo a ningun partido
             List<String> winners = roundResult.getWinners().stream().map(Enum::name).collect(Collectors.toList());
-            writer.writeNext(new String[]{String.join(",", winners)});
+            if (!winners.isEmpty()) {
+                writer.writeNext(new String[]{WINNERS_HEADER});
+                writer.writeNext(new String[]{String.join(",", winners)});
+            }
         }
     }
 }

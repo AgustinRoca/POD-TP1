@@ -11,8 +11,9 @@ import java.rmi.server.UnicastRemoteObject;
 import java.util.concurrent.Phaser;
 
 public class AdminServiceImpl extends UnicastRemoteObject implements AdminService, ElectionStatusAware {
-    private ElectionStatus electionStatus = ElectionStatus.UNINITIALIZED;
-    private boolean closing = false;
+    // volatile: los threads de votos y consultas los leen sin tomar el monitor
+    private volatile ElectionStatus electionStatus = ElectionStatus.UNINITIALIZED;
+    private volatile boolean closing = false;
     // Permite esperar a que todos los votos hayan sido registrados para cerrar los comicios
     // Similar a cuando cierran las puertas de los lugares de votacion pero la gente que ya
     // se encuentra adentro puede realizar su voto
