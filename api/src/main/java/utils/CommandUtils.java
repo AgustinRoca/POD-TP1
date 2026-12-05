@@ -22,14 +22,16 @@ public abstract class CommandUtils {
         Options options = new Options();
 
         for (Option option : optionArray) {
-            option.setArgs(2);
-            options.addOption(option);
+            // Todas las opciones son -D y commons-cli las guarda bajo la misma clave, asi que no puede saber cual
+            // falta: recibe copias no requeridas y las requeridas se verifican abajo, por nombre
+            Option copy = (Option) option.clone();
+            copy.setRequired(false);
+            copy.setArgs(2);
+            options.addOption(copy);
         }
 
         Properties properties = new DefaultParser().parse(options, args, true).getOptionProperties(JAVA_OPT);
 
-        // Todas las opciones son -D, asi que commons-cli solo verifica que haya algun -D:
-        // las requeridas se verifican aca por nombre
         for (Option option : optionArray) {
             if (option.isRequired() && properties.getProperty(option.getArgName()) == null)
                 throw new MissingOptionException("Missing required option: -D" + option.getArgName() + "=...");
